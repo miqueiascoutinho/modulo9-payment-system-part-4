@@ -22,7 +22,7 @@ class PaymentLimitValidatorTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"0","-0.01"})
+    @CsvSource({"0","-0.01","-5","-5.00"})
     void isWithinLimitDeveRetornarPaymentLimitExceptionQuandoAmountMenorIgualZero(BigDecimal amount) {
         assertThatThrownBy(() -> isWithinLimit(amount))
                 .withFailMessage("Amount must be greater than zero")
@@ -31,7 +31,7 @@ class PaymentLimitValidatorTest {
 
     @DisplayName("Retorna true (com limite) quando o amount for maior que zero e menor igual a 2000")
     @ParameterizedTest
-    @CsvSource({"2000","0.01"})
+    @CsvSource({"2000","0.01","1999.99"})
     void isWithinLimitRetornaTemLimitQuandoAmountMenorDoisMil(BigDecimal amount) {
         assertThat(isWithinLimit(amount))
                 .isTrue();
