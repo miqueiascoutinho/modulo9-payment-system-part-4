@@ -95,6 +95,27 @@ class PaymentServiceTest {
         verify(paymentRepository, never()).save(any());
     }
 
+    @DisplayName("Deve retornar PaymentLimitException para soma de valores negativos")
+    @ParameterizedTest
+    @CsvSource({"0.01,-0.01", "2000.0,-2000.01"})
+    void createPaymentComLimiteDiarioMenorIgualZero(BigDecimal amount, BigDecimal limit) {
+        //Arrange
+        PaymentRequest paymentRequest = getPaymentRequest(amount);
+
+        when(paymentRepository.sumPaymentsByPayerIdAndDate(any(), any(), any()))
+                .thenReturn(limit);
+
+
+        //Act
+        assertThatThrownBy(() -> sut.createPayment(paymentRequest))
+                .hasMessageContaining("Amount must be greater than zero")
+                .isInstanceOf(PaymentLimitException.class);
+
+
+        verify(paymentRepository, times(1)).sumPaymentsByPayerIdAndDate(any(), any(), any());
+        verify(paymentRepository, never()).save(any());
+    }
+
     @Test
     @DisplayName("Deve retornar PaymentNotFoundException quando o pagamento não existir no banco de dados")
     void updatePaymentPagamentoNaoEncontrado() {
