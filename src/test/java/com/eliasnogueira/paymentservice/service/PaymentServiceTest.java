@@ -15,12 +15,15 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.beans.BeanUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -100,31 +103,39 @@ class PaymentServiceTest {
     }
 
     @Test
-    @DisplayName("Deve atualizar o pedido com sucesso no banco de dados")
+    @DisplayName("Deve atualizar o status do pagamento com sucesso")
     void updatePaymentPagamentoEncontrado() {
         PaymentUpdateRequest paymentUpdateRequest = getPaymentUpdateRequest();
         Payment payment = getPayment();
 
+        // cópia do estado original, para provar que o resto não mudou
+        Payment original =  new Payment();
+        BeanUtils.copyProperties(payment, original);
+
         when(paymentRepository.findById(anyLong())).thenReturn(Optional.of(payment));
         when(paymentRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
-
+        //Act
         PaymentResponse result = sut.updatePayment(1L, paymentUpdateRequest);
 
-        //Forma 1
-        assertThat(result)
-                .returns(payment.getId(), PaymentResponse::getId)
-                .returns(payment.getAmount(), PaymentResponse::getAmount)
-                .returns(paymentUpdateRequest.getStatus(), PaymentResponse::getStatus)
-                .returns(payment.getPaymentSource(), PaymentResponse::getPaymentSource);
+        ArgumentCaptor<Payment> captor = ArgumentCaptor.forClass(Payment.class);
+        verify(paymentRepository, times(1)).save(captor.capture());
+        Payment saved = captor.getValue();
 
-        //Forma 2
-        Assertions.assertThat(result)
+        // 1. o status foi atualizado com o valor da request
+        assertThat(saved.getStatus()).isEqualTo(paymentUpdateRequest.getStatus());
+
+        // 2. todos os outros campos continuam iguais ao original
+        assertThat(saved)
                 .usingRecursiveComparison()
-                .ignoringExpectedNullFields()
-                .isEqualTo(payment);
+                .ignoringFields("status")
+                .isEqualTo(original);
 
-        verify(paymentRepository, times(1)).save(any());
+        // 3. o response reflete o que foi salvo
+        assertThat(result.getStatus()).isEqualTo(saved.getStatus());
+
+        assertThat(result).usingRecursiveComparison().ignoringFields().isEqualTo(payment);
+
     }
 
     private static Payment getPayment() {
