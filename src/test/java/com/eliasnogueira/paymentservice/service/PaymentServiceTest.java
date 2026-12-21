@@ -23,7 +23,6 @@ import org.springframework.beans.BeanUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -57,14 +56,21 @@ class PaymentServiceTest {
         //Act
         var result = sut.createPayment(paymentRequest);
 
+        var captor = ArgumentCaptor.forClass(Payment.class);
+
         //Assertions
         assertThat(result)
-                .isNotNull()
+                .returns(PaymentStatus.PENDING, PaymentResponse::getStatus)
                 .isInstanceOf(PaymentResponse.class)
-                .isEqualTo(preparaPaymentResponse(paymentRequest));
+                .usingRecursiveComparison()
+                .ignoringFields("id","status")
+                .isEqualTo(paymentRequest);
 
         verify(paymentRepository, times(1)).sumPaymentsByPayerIdAndDate(any(), any(), any());
-        verify(paymentRepository, times(1)).save(any());
+        verify(paymentRepository, times(1)).save(captor.capture());
+
+        assertThat(captor.getValue())
+                .returns(PaymentStatus.PENDING, Payment::getStatus);
     }
 
 
