@@ -18,8 +18,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -33,27 +32,57 @@ class PaymentControllerTest {
     @Autowired
     private PaymentRepository paymentRepository;
 
+    @DisplayName("Cria pagamento com sucesso quando o valor do pagamento está dentro do limite diário")
     @Test
     void createPaymentOk() throws Exception {
-        var uuid = UUID.randomUUID();
+        var payment = getPayment("1900");
+        paymentRepository.save(payment);
+        var uuid = payment.getPayerId();
+
         var request = String.format(Locale.US, """
-            {
-                "payerId": "%s",
-                "paymentSource": "%s",
-                "amount": %.2f
-            }
-            """, uuid, PaymentSource.CREDIT_CARD, new BigDecimal("100.00"));
+                {
+                    "payerId": "%s",
+                    "paymentSource": "%s",
+                    "amount": %.2f
+                }
+                """, uuid, PaymentSource.CREDIT_CARD, new BigDecimal("100.00"));
+
+
 
         mockMvc.perform(
-                post("/api/payments")
-                        .contentType(MediaType.APPLICATION_JSON.toString())
-                        .content(request)
-            ).andExpect(status().isCreated())
-        .andExpect(jsonPath("$.paymentSource", is(PaymentSource.CREDIT_CARD.toString())))
-        .andExpect(jsonPath("$.status", is(PaymentStatus.PENDING.toString())))
-        .andExpect(jsonPath("$.amount", is(new BigDecimal("100.00").doubleValue())))
-        .andExpect(jsonPath("$.payerId", is(uuid.toString())))
-        .andExpect(jsonPath("$.id", notNullValue()));
+                        post("/api/payments")
+                                .contentType(MediaType.APPLICATION_JSON.toString())
+                                .content(request)
+                ).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.paymentSource", is(PaymentSource.CREDIT_CARD.toString())))
+                .andExpect(jsonPath("$.status", is(PaymentStatus.PENDING.toString())))
+                .andExpect(jsonPath("$.amount", is(new BigDecimal("100.00").doubleValue())))
+                .andExpect(jsonPath("$.payerId", is(uuid.toString())))
+                .andExpect(jsonPath("$.id", notNullValue()));
+    }
+
+    @DisplayName("Criação de pagamento com limite diário excedido deve apresentar erro")
+    @Test
+    void createPaymentNOkPorLimiteExcedido() throws Exception {
+
+        var payment = getPayment("1900");
+        paymentRepository.save(payment);
+        var uuid = payment.getPayerId();
+
+        var request = String.format(Locale.US, """
+                {
+                    "payerId": "%s",
+                    "paymentSource": "%s",
+                    "amount": %.2f
+                }
+                """, uuid, PaymentSource.CREDIT_CARD, new BigDecimal("100.01"));
+
+        mockMvc.perform(
+                        post("/api/payments")
+                                .contentType(MediaType.APPLICATION_JSON.toString())
+                                .content(request)
+                ).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", is("Daily payment limit exceeded for source: CREDIT_CARD")));
     }
 
 
@@ -61,12 +90,7 @@ class PaymentControllerTest {
     @Test
     void consultaPorID() throws Exception {
         //Arrange
-        var payment = Payment.builder()
-                .paymentSource(PaymentSource.CREDIT_CARD)
-                .status(PaymentStatus.PENDING)
-                .amount(new BigDecimal("652.63"))
-                .payerId(UUID.randomUUID())
-                .build();
+        var payment = getPayment("652.63");
 
         //Act
         var saved = paymentRepository.save(payment);
@@ -75,11 +99,12 @@ class PaymentControllerTest {
         mockMvc.perform(get("/api/payments/{paymentId}", saved.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id", is(saved.getId().intValue())))
-                .andExpect(jsonPath("$.payerId",  is(saved.getPayerId().toString())))
+                .andExpect(jsonPath("$.payerId", is(saved.getPayerId().toString())))
                 .andExpect(jsonPath("$.paymentSource", is(saved.getPaymentSource().toString())))
                 .andExpect(jsonPath("$.amount", is(saved.getAmount().doubleValue())))
                 .andExpect(jsonPath("$.status", is(saved.getStatus().toString())));
     }
+
 
     @DisplayName("Consulta por ID quando não existente deve retornar 404")
     @Test
@@ -88,17 +113,10 @@ class PaymentControllerTest {
                 .andExpect(status().isNotFound());
     }
 
+    @DisplayName("Retorna com sucesso a lista de pagamentos realizada para o pagador")
     @Test
     void getPaymentsByPayerOk() throws Exception {
-        var uuid = UUID.randomUUID();
-
-        var payment = Payment.builder()
-                .paymentSource(PaymentSource.CREDIT_CARD)
-                .status(PaymentStatus.PENDING)
-                .amount(new BigDecimal("100"))
-                .payerId(uuid)
-                .build();
-
+        var payment = getPayment("100");
         var payment2 = new Payment();
         BeanUtils.copyProperties(payment, payment2);
         payment2.setAmount(new BigDecimal("200"));
@@ -106,14 +124,43 @@ class PaymentControllerTest {
         var saved = paymentRepository.save(payment);
         var saved2 = paymentRepository.save(payment2);
 
+        //act
         mockMvc.perform(get("/api/payments/payer/{payerId}", saved.getPayerId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[*].id", containsInAnyOrder(saved.getId().intValue(), saved2.getId().intValue())))
-                .andExpect(jsonPath("$[*].payerId",  everyItem(is(saved.getPayerId().toString()))))
+                .andExpect(jsonPath("$[*].payerId", everyItem(is(saved.getPayerId().toString()))))
                 .andExpect(jsonPath("$[*].paymentSource", everyItem(is(saved.getPaymentSource().toString()))))
                 .andExpect(jsonPath("$[*].amount", containsInAnyOrder(saved.getAmount().doubleValue(), saved2.getAmount().doubleValue())))
                 .andExpect(jsonPath("$[*].status", everyItem(is(saved.getStatus().toString()))));
     }
 
+    @DisplayName("Atualiza com sucesso o status do pagamento de PENDING para PAID")
+    @Test
+    void updatePaymentForStatusPaid() throws Exception {
+        var payment = getPayment("58.69");
+        var saved = paymentRepository.save(payment);
+
+        mockMvc.perform(
+                        put("/api/payments/{paymentId}", saved.getId())
+                                .contentType(MediaType.APPLICATION_JSON.toString())
+                                .content("""
+                                        {"status": "PAID"}
+                                        """)
+                ).andExpect(status().isOk())
+                .andExpect(jsonPath("$.id", is(saved.getId().intValue())))
+                .andExpect(jsonPath("$.paymentSource", is(saved.getPaymentSource().toString())))
+                .andExpect(jsonPath("$.amount", is(saved.getAmount().doubleValue())))
+                .andExpect(jsonPath("payerId", is(saved.getPayerId().toString())))
+                .andExpect(jsonPath("$.status", is(PaymentStatus.PAID.toString())));
+    }
+
+    private static Payment getPayment(String value) {
+        return Payment.builder()
+                .paymentSource(PaymentSource.CREDIT_CARD)
+                .status(PaymentStatus.PENDING)
+                .amount(new BigDecimal(value))
+                .payerId(UUID.randomUUID())
+                .build();
+    }
 }
