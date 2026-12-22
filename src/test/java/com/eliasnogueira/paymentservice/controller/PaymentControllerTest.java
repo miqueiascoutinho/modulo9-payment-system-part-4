@@ -1,9 +1,11 @@
 package com.eliasnogueira.paymentservice.controller;
 
+import com.eliasnogueira.paymentservice.dto.PaymentResponse;
 import com.eliasnogueira.paymentservice.model.Payment;
 import com.eliasnogueira.paymentservice.model.enums.PaymentSource;
 import com.eliasnogueira.paymentservice.model.enums.PaymentStatus;
 import com.eliasnogueira.paymentservice.repository.PaymentRepository;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.MediaType;
@@ -17,6 +19,7 @@ import java.math.BigDecimal;
 import java.util.Locale;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -31,6 +34,9 @@ class PaymentControllerTest {
 
     @Autowired
     private PaymentRepository paymentRepository;
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
 
     @DisplayName("Cria pagamento com sucesso quando o valor do pagamento está dentro do limite diário")
     @Test
@@ -48,8 +54,7 @@ class PaymentControllerTest {
                 """, uuid, PaymentSource.CREDIT_CARD, new BigDecimal("100.00"));
 
 
-
-        mockMvc.perform(
+        var apiResponseStr = mockMvc.perform(
                         post("/api/payments")
                                 .contentType(MediaType.APPLICATION_JSON.toString())
                                 .content(request)
@@ -58,7 +63,19 @@ class PaymentControllerTest {
                 .andExpect(jsonPath("$.status", is(PaymentStatus.PENDING.toString())))
                 .andExpect(jsonPath("$.amount", is(new BigDecimal("100.00").doubleValue())))
                 .andExpect(jsonPath("$.payerId", is(uuid.toString())))
-                .andExpect(jsonPath("$.id", notNullValue()));
+                .andExpect(jsonPath("$.id", notNullValue()))
+                //Incluído posteriormente para realizar os assertions de forma diferente
+                .andReturn().getResponse().getContentAsString();
+
+
+        var paymentResponse = MAPPER.readValue(apiResponseStr, PaymentResponse.class);
+
+        assertThat(paymentResponse).isNotNull()
+                .satisfies(r -> assertThat(r.getId()).isNotNull().isPositive())
+                .satisfies(r -> assertThat(r.getAmount()).isEqualByComparingTo("100.00"))
+                .returns(PaymentSource.CREDIT_CARD, PaymentResponse::getPaymentSource)
+                .returns(PaymentStatus.PENDING, PaymentResponse::getStatus)
+                .returns(uuid, PaymentResponse::getPayerId);
     }
 
     @DisplayName("Criação de pagamento com limite diário excedido deve apresentar erro")
