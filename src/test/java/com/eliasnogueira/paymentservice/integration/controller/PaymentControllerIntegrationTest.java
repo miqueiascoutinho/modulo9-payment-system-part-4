@@ -1,4 +1,4 @@
-package com.eliasnogueira.paymentservice.controller;
+package com.eliasnogueira.paymentservice.integration.controller;
 
 import com.eliasnogueira.paymentservice.dto.PaymentResponse;
 import com.eliasnogueira.paymentservice.model.Payment;
@@ -29,7 +29,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureMockMvc
-class IPaymentControllerTest {
+class PaymentControllerIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;

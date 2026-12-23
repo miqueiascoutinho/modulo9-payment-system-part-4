@@ -1,4 +1,4 @@
-package com.eliasnogueira.paymentservice.validator;
+package com.eliasnogueira.paymentservice.unit.validator;
 
 import com.eliasnogueira.paymentservice.exceptions.PaymentLimitException;
 import org.junit.jupiter.api.DisplayName;

@@ -1,5 +1,6 @@
-package com.eliasnogueira.paymentservice.controller;
+package com.eliasnogueira.paymentservice.unit.controller;
 
+import com.eliasnogueira.paymentservice.controller.PaymentController;
 import com.eliasnogueira.paymentservice.dto.PaymentResponse;
 import com.eliasnogueira.paymentservice.model.enums.PaymentSource;
 import com.eliasnogueira.paymentservice.model.enums.PaymentStatus;
