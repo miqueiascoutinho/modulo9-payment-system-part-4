@@ -5,6 +5,7 @@ import com.eliasnogueira.paymentservice.model.Payment;
 import com.eliasnogueira.paymentservice.model.enums.PaymentSource;
 import com.eliasnogueira.paymentservice.model.enums.PaymentStatus;
 import com.eliasnogueira.paymentservice.repository.PaymentRepository;
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -142,14 +144,37 @@ class PaymentControllerTest {
         var saved2 = paymentRepository.save(payment2);
 
         //act
-        mockMvc.perform(get("/api/payments/payer/{payerId}", saved.getPayerId().toString()))
+        var responseApiStr = mockMvc.perform(get("/api/payments/payer/{payerId}", saved.getPayerId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)))
                 .andExpect(jsonPath("$[*].id", containsInAnyOrder(saved.getId().intValue(), saved2.getId().intValue())))
                 .andExpect(jsonPath("$[*].payerId", everyItem(is(saved.getPayerId().toString()))))
                 .andExpect(jsonPath("$[*].paymentSource", everyItem(is(saved.getPaymentSource().toString()))))
                 .andExpect(jsonPath("$[*].amount", containsInAnyOrder(saved.getAmount().doubleValue(), saved2.getAmount().doubleValue())))
-                .andExpect(jsonPath("$[*].status", everyItem(is(saved.getStatus().toString()))));
+                .andExpect(jsonPath("$[*].status", everyItem(is(saved.getStatus().toString()))))
+                .andReturn().getResponse().getContentAsString();
+
+        List<PaymentResponse> responseObj = MAPPER.readValue(responseApiStr,
+                new TypeReference<>() {
+                });
+
+        // quais pagamentos vieram
+        assertThat(responseObj)
+                .hasSize(2)
+                .extracting(PaymentResponse::getId)
+                .containsExactlyInAnyOrder(saved.getId(), saved2.getId());
+
+        // campos comuns a todos
+        assertThat(responseObj).allSatisfy(r -> assertThat(r)
+                .returns(saved.getPayerId(), PaymentResponse::getPayerId)
+                .returns(saved.getPaymentSource(), PaymentResponse::getPaymentSource)
+                .returns(PaymentStatus.PENDING, PaymentResponse::getStatus));
+
+        // o que muda entre eles, ignorando a escala do BigDecimal
+        assertThat(responseObj)
+                .extracting(PaymentResponse::getAmount)
+                .usingElementComparator(BigDecimal::compareTo)
+                .containsExactlyInAnyOrder(saved.getAmount(), saved2.getAmount());
     }
 
     @DisplayName("Atualiza com sucesso o status do pagamento de PENDING para PAID")
