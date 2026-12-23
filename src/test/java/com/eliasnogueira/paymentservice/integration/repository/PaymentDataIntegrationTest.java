@@ -43,6 +43,10 @@ class PaymentDataIntegrationTest {
 
     @Test
     void shouldNotSumPaymentsFromDifferentDays() {
+        var today = LocalDateTime.now().withHour(23).withMinute(59).withSecond(59);
+        var now = LocalDateTime.now();
+        var yesterday = LocalDateTime.now().withHour(0).withMinute(0).withSecond(0).minusDays(1);
+
         var uuid = UUID.randomUUID();
         var firstPayment = Payment.builder().payerId(uuid).paymentSource(PaymentSource.PIX).amount(new BigDecimal("516.96")).status(PaymentStatus.PENDING).build();
         var secondPayment = Payment.builder().payerId(uuid).paymentSource(PaymentSource.PIX).amount(new BigDecimal("351.99")).status(PaymentStatus.PENDING).build();
@@ -52,18 +56,20 @@ class PaymentDataIntegrationTest {
 
         testEntityManager.flush();
 
+
+
        testEntityManager.getEntityManager()
                 .createQuery("UPDATE Payment p SET p.createdAt = :createdAt WHERE p.id = :id")
-                .setParameter("createdAt", LocalDateTime.now().minusDays(2))
+                .setParameter("createdAt", yesterday.plusHours(1))
                 .setParameter("id", saved1.getId())
                .executeUpdate();
 
         testEntityManager.clear();
 
-        BigDecimal total = paymentRepository.sumPaymentsByPayerIdAndDate(uuid, LocalDateTime.now().minusDays(1).plusHours(5), LocalDateTime.now());
+        BigDecimal total1 = paymentRepository.sumPaymentsByPayerIdAndDate(uuid, now, today);
+        BigDecimal total2 = paymentRepository.sumPaymentsByPayerIdAndDate(uuid, yesterday, yesterday.plusHours(2));
 
-        Assertions.assertThat(total)
-                .usingComparator(BigDecimal::compareTo)
-                .isEqualTo(saved2.getAmount());
+        Assertions.assertThat(total1).isEqualByComparingTo(saved2.getAmount());
+        Assertions.assertThat(total2).isEqualByComparingTo(saved1.getAmount());
     }
 }
