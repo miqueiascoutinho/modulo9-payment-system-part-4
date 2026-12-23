@@ -143,6 +143,11 @@ class PaymentControllerTest {
         var saved = paymentRepository.save(payment);
         var saved2 = paymentRepository.save(payment2);
 
+        //outro pagamento
+        var other = getPayment("300");
+        other.setPayerId(UUID.randomUUID());
+        paymentRepository.save(other);
+
         //act
         var responseApiStr = mockMvc.perform(get("/api/payments/payer/{payerId}", saved.getPayerId().toString()))
                 .andExpect(status().isOk())
